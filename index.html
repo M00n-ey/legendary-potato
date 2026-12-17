@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#dee1e6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<title>MiniBrowser</title>
+<style>
+  :root { --tabbar:#dee1e6; --toolbar:#fff; --fg:#202124; --muted:#5f6368; --omni:#f1f3f4; --hover:rgba(60,64,67,.1); --border:#dadce0; --accent:#1a73e8; --panel:#fff; }
+  body.dark { --tabbar:#202124; --toolbar:#35363a; --fg:#e8eaed; --muted:#9aa0a6; --omni:#202124; --hover:rgba(232,234,237,.12); --border:#5f6368; --accent:#8ab4f8; --panel:#292a2d; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; }
+  body { display:flex; flex-direction:column; font:13px system-ui,'Segoe UI',sans-serif; background:var(--toolbar); color:var(--fg); overflow:hidden; }
+  #tabstrip { display:flex; align-items:flex-end; background:var(--tabbar); padding:8px 8px 0; height:42px; }
+  #tabs { display:flex; align-items:flex-end; min-width:0; flex:0 1 auto; }
+  .tab { position:relative; display:flex; align-items:center; gap:8px; height:34px; flex:0 1 220px; width:220px; min-width:44px; padding:0 8px 0 12px; border-radius:8px 8px 0 0; color:var(--muted); cursor:default; }
+  .tab:not(.active):hover { background:var(--hover); }
+  .tab.active { background:var(--toolbar); color:var(--fg); }
+  .tab .fav { width:16px; height:16px; flex:none; border-radius:3px; }
+  .tab .spin { display:none; width:14px; height:14px; flex:none; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
+  .tab.loading .spin { display:block; } .tab.loading .fav { display:none; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .tab .title { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .tab .close { width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:11px; flex:none; }
+  .tab .close:hover { background:var(--hover); }
+  #newtab { width:28px; height:28px; margin:0 0 3px 4px; border:none; border-radius:50%; background:none; color:var(--fg); font-size:18px; cursor:pointer; }
+  #newtab:hover { background:var(--hover); }
+  #toolbar { display:flex; align-items:center; gap:4px; padding:5px 8px; height:40px; background:var(--toolbar); }
+  .ib { position:relative; width:32px; height:32px; border:none; border-radius:50%; background:none; color:var(--muted); font-size:16px; cursor:pointer; flex:none; }
+  .ib:hover { background:var(--hover); } .ib:disabled { opacity:.35; cursor:default; }
+  #omnibox { flex:1; height:30px; display:flex; align-items:center; background:var(--omni); border-radius:15px; padding:0 4px 0 14px; border:2px solid transparent; margin:0 6px; }
+  #omnibox:focus-within { border-color:var(--accent); }
+  #url { flex:1; height:100%; border:none; outline:none; background:none; color:var(--fg); font-size:14px; }
+  #star { width:26px; height:26px; font-size:15px; } #star.on { color:#f9ab00; }
+  #dlbar { position:absolute; left:6px; right:6px; bottom:3px; height:3px; border-radius:2px; background:var(--border); display:none; overflow:hidden; }
+  #dlbar i { display:block; height:100%; width:0; background:var(--accent); }
+  #bmbar { display:flex; gap:2px; align-items:center; padding:2px 8px; height:30px; border-bottom:1px solid var(--border); overflow-x:auto; }
+  #bmbar.hidden { display:none; } #bmbar .empty { color:var(--muted); font-size:12px; }
+  .bm { padding:4px 10px; border-radius:14px; cursor:pointer; white-space:nowrap; max-width:170px; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
+  .bm:hover { background:var(--hover); }
+  #menu { position:absolute; right:10px; top:84px; z-index:20; display:none; min-width:250px; padding:6px 0; background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,.25); }
+  #menu.show { display:block; }
+  #menu div { display:flex; justify-content:space-between; padding:8px 16px; cursor:pointer; } #menu div:hover { background:var(--hover); } #menu span { color:var(--muted); }
+  #main { flex:1; display:flex; min-height:0; border-top:1px solid var(--border); }
+  #views { flex:1; position:relative; background:#fff; }
+  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; display:none; background:#fff; }
+  iframe.active { display:block; }
+  #hint { display:none; position:absolute; left:0; right:0; bottom:0; padding:6px 12px; background:var(--panel); border-top:1px solid var(--border); color:var(--muted); font-size:12px; z-index:5; }
+  #hint a { color:var(--accent); cursor:pointer; margin-left:8px; }
+  #panel { width:340px; display:none; flex-direction:column; background:var(--panel); border-left:1px solid var(--border); }
+  #panel.show { display:flex; }
+  #panel header { padding:10px; display:flex; gap:6px; align-items:center; border-bottom:1px solid var(--border); }
+  #panel header b { flex:1; font-size:15px; font-weight:500; }
+  #panel header button, #panel header input { background:var(--omni); color:var(--fg); border:1px solid var(--border); border-radius:14px; padding:4px 10px; cursor:pointer; outline:none; }
+  #panel header input { width:100px; cursor:text; }
+  #list { overflow-y:auto; flex:1; }
+  .day { padding:8px 12px 4px; font-size:11px; font-weight:600; color:var(--accent); }
+  .item { padding:8px 12px; display:flex; gap:8px; align-items:center; cursor:pointer; } .item:hover { background:var(--hover); }
+  .item .txt { flex:1; min-width:0; } .item .t,.item .u { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .item .u { font-size:11px; color:var(--muted); }
+  .item .x { color:var(--muted); padding:2px 6px; border-radius:50%; } .item .x:hover { background:var(--hover); }
+  .dl { padding:10px 12px; border-bottom:1px solid var(--border); }
+  .dl .name { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dl .status { font-size:11px; color:var(--muted); margin:2px 0 6px; }
+  .dl .bar { height:4px; border-radius:2px; background:var(--border); overflow:hidden; } .dl .bar i { display:block; height:100%; background:var(--accent); }
+  .dl .acts { display:flex; gap:12px; margin-top:6px; } .dl .acts a { color:var(--accent); cursor:pointer; font-size:12px; }
+  #findbar { display:none; position:absolute; right:20px; top:84px; z-index:15; gap:6px; background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:6px; box-shadow:0 2px 10px rgba(0,0,0,.25); }
+  #findbar.show { display:flex; } #findbar input { background:var(--omni); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:4px 8px; outline:none; }
+  #findbar button { border:none; background:none; color:var(--fg); cursor:pointer; }
+
+  #auth { position:fixed; inset:0; z-index:100; display:none; align-items:center; justify-content:center; background:var(--tabbar); }
+  #auth.show { display:flex; }
+  #authbox { width:380px; max-width:92vw; background:var(--panel); color:var(--fg); border-radius:12px; padding:28px; box-shadow:0 4px 24px rgba(0,0,0,.25); }
+  #authbox h2 { margin:0 0 4px; font-weight:500; font-size:22px; }
+  #authbox p { margin:0 0 14px; color:var(--muted); }
+  #authbox input, #askbox input[type=text], #askbox input[type=password] { width:100%; padding:9px 12px; margin:4px 0 8px; border:1px solid var(--border); border-radius:8px; background:var(--omni); color:var(--fg); font-size:14px; outline:none; }
+  #authbox input:focus, #askbox input:focus { border-color:var(--accent); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  .chip { display:flex; align-items:center; gap:6px; padding:4px 12px 4px 4px; border:1px solid var(--border); border-radius:20px; cursor:pointer; }
+  .chip:hover { background:var(--hover); }
+  .av { display:flex; width:24px; height:24px; border-radius:50%; background:var(--accent); color:#fff; align-items:center; justify-content:center; font-size:12px; }
+  #authmsg { min-height:18px; color:#d93025; font-size:12px; margin-bottom:4px; }
+  #authbtns { display:flex; gap:8px; }
+  #authbox button, #askbox button { border:1px solid var(--border); background:var(--omni); color:var(--fg); border-radius:18px; padding:8px 16px; cursor:pointer; }
+  #authbox button.primary, #askbox button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .link { color:var(--accent); cursor:pointer; font-size:12px; }
+  #askdlg { display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:120; align-items:center; justify-content:center; }
+  #askdlg.show { display:flex; }
+  #askbox { width:360px; background:var(--panel); color:var(--fg); border-radius:12px; padding:20px; box-shadow:0 8px 32px rgba(0,0,0,.4); }
+  #askbox .row { display:flex; gap:8px; justify-content:flex-end; margin-top:8px; }
+  #avatar { display:flex; width:26px; height:26px; border-radius:50%; background:var(--accent); color:#fff; align-items:center; justify-content:center; font-size:13px; margin:auto; }
+  #acctmenu { position:absolute; right:10px; top:84px; z-index:20; display:none; min-width:230px; padding:6px 0; background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,.25); }
+  #acctmenu.show { display:block; }
+  #acctmenu div { padding:8px 16px; cursor:pointer; } #acctmenu div:hover { background:var(--hover); }
+  #acctmenu .hdr { cursor:default; color:var(--muted); border-bottom:1px solid var(--border); margin-bottom:4px; } #acctmenu .hdr:hover { background:none; }
+
+  @media (pointer: coarse) { .ib { width:40px; height:40px; } .tab { height:38px; } #tabstrip { height:46px; } #toolbar { height:48px; } #omnibox { height:38px; border-radius:19px; } .bm { padding:7px 12px; } #menu div, #acctmenu div { padding:12px 16px; } }
+  @media (max-width: 700px) { #panel { position:absolute; right:0; top:0; bottom:0; width:min(340px,92vw); z-index:30; } .tab { width:140px; flex-basis:140px; } }
+</style>
+</head>
+<body>
+<div id="tabstrip"><div id="tabs"></div><button id="newtab" title="New tab (Alt+T)">+</button></div>
+<div id="toolbar">
+  <button class="ib" id="back" title="Back (Alt+←)">←</button>
+  <button class="ib" id="fwd" title="Forward (Alt+→)">→</button>
+  <button class="ib" id="reload" title="Reload (Ctrl+R / F5)">⟳</button>
+  <div id="omnibox">
+    <input id="url" placeholder="Search Wikipedia or type a URL" spellcheck="false" autocomplete="off">
+    <button class="ib" id="star" title="Bookmark (Ctrl+D)">☆</button>
+  </div>
+  <button class="ib" id="ext" title="Open this page in a real browser tab">↗</button>
+  <button class="ib" id="dlbtn" title="Downloads (Ctrl+J)">⬇<div id="dlbar"><i></i></div></button>
+  <button class="ib" id="acct" title="Account"><span id="avatar">?</span></button>
+  <button class="ib" id="kebab" title="Menu">⋮</button>
+</div>
+<div id="bmbar"></div>
+<div id="menu">
+  <div data-a="newtab">New tab <span>Alt+T</span></div>
+  <div data-a="history">History <span>Ctrl+H</span></div>
+  <div data-a="downloads">Downloads <span>Ctrl+J</span></div>
+  <div data-a="bookmarks">Bookmarks</div>
+  <div data-a="download">Download a file from URL…</div>
+  <div data-a="bar">Show/hide bookmarks bar <span>Ctrl+Shift+B</span></div>
+  <div data-a="find">Find in browser UI <span>Ctrl+F</span></div>
+  <div data-a="install" id="installItem" style="display:none">Install MiniBrowser as an app</div>
+  <div data-a="theme">Toggle dark mode</div>
+</div>
+<div id="findbar"><input id="findinput" placeholder="Find (opens browser find)"><button id="findclose">✕</button></div>
+<div id="main">
+  <div id="views"><div id="hint">Some sites refuse to load inside other pages. <a id="hintopen">Open in a real tab ↗</a><a id="hintclose">Dismiss</a></div></div>
+  <aside id="panel">
+    <header><b id="ptitle"></b><input id="psearch" placeholder="Search"><button id="pclear">Clear</button><button id="pclose">✕</button></header>
+    <div id="list"></div>
+  </aside>
+</div>
+
+
+<div id="auth"><div id="authbox">
+  <h2 id="authtitle">Sign in</h2><p id="authsub">to MiniBrowser</p>
+  <div class="chips" id="chips"></div>
+  <input id="au-name" placeholder="Username" autocomplete="username" spellcheck="false">
+  <input id="au-pass" type="password" placeholder="Password" autocomplete="current-password">
+  <input id="au-pass2" type="password" placeholder="Confirm password (min. 8 characters)" autocomplete="new-password" style="display:none">
+  <div id="authmsg"></div>
+  <div id="authbtns"><button id="au-go" class="primary">Sign in</button><button id="au-switch">Create account</button></div>
+  <p style="margin:14px 0 0"><span class="link" id="au-guest">Continue as guest (nothing is saved)</span></p>
+</div></div>
+<div id="askdlg"><div id="askbox"><div id="asktitle"></div><input id="askinput" type="text" autocomplete="off"><div class="row"><button id="askcancel">Cancel</button><button id="askok" class="primary">OK</button></div></div></div>
+<div id="acctmenu">
+  <div class="hdr" id="acctname"></div>
+  <div data-b="export">Export profile…</div>
+  <div data-b="import">Import profile…</div>
+  <div data-b="delete">Delete account…</div>
+  <div data-b="logout">Sign out</div>
+</div>
+<input type="file" id="impfile" accept=".json" hidden>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEYS = ['bookmarks', 'history', 'downloads', 'theme', 'barHidden', 'perms', 'proxy'];
+const mem = {};                 // guest data lives here and disappears on sign-out
+let PARTITION = '';             // per-user browsing session (cookies, site logins)
+
+/* ---------- Per-user storage: keys look like  u:<username>:<key>  ---------- */
+const store = {
+  user: null, guest: false, display: '',
+  k(key) { return 'u:' + this.user + ':' + key; },
+  get(key, d) {
+    if (this.guest) return key in mem ? mem[key] : d;
+    if (!this.user) return d;
+    try { const v = localStorage.getItem(this.k(key)); return v === null ? d : JSON.parse(v); } catch { return d; }
+  },
+  set(key, v) {
+    if (this.guest) { mem[key] = v; return; }
+    if (!this.user) return;
+    try { localStorage.setItem(this.k(key), JSON.stringify(v)); } catch (e) { console.warn('storage failed', e); }
+  }
+};
+
+/* ---------- Accounts (password stored only as a salted PBKDF2 hash) ---------- */
+const accounts = {
+  all() { try { return JSON.parse(localStorage.getItem('accounts') || '{}'); } catch { return {}; } },
+  save(a) { localStorage.setItem('accounts', JSON.stringify(a)); }
+};
+const b64 = {
+  enc: buf => btoa(String.fromCharCode(...new Uint8Array(buf))),
+  dec: s => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+};
+async function hashPw(pw, salt) {
+  if (!crypto.subtle) throw new Error('Secure context required (open the app from a file or https).');
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: b64.dec(salt), iterations: 200000, hash: 'SHA-256' }, key, 256);
+  return b64.enc(bits);
+}
+const fails = {};
+async function createAccount(name, pw) {
+  name = name.trim();
+  if (!/^[\w.-]{2,24}$/.test(name)) throw new Error('Username: 2–24 letters, numbers, . _ -');
+  const id = name.toLowerCase();
+  if (id === 'guest') throw new Error('That username is reserved');
+  if (pw.length < 8) throw new Error('Password must be at least 8 characters');
+  const all = accounts.all();
+  if (all[id]) throw new Error('That username is taken');
+  const salt = b64.enc(crypto.getRandomValues(new Uint8Array(16)));
+  all[id] = { name, salt, hash: await hashPw(pw, salt), created: Date.now() };
+  accounts.save(all);
+  return startSession(id, name, false);
+}
+async function signIn(name, pw) {
+  const id = name.trim().toLowerCase(), f = fails[id] || { n: 0, until: 0 };
+  if (Date.now() < f.until) throw new Error('Too many attempts. Try again in ' + Math.ceil((f.until - Date.now()) / 1000) + 's');
+  const a = accounts.all()[id];
+  if (!a || (await hashPw(pw, a.salt)) !== a.hash) {
+    if (++f.n >= 5) { f.until = Date.now() + 30000; f.n = 0; }
+    fails[id] = f;
+    throw new Error('Wrong username or password');
+  }
+  delete fails[id];
+  return startSession(id, a.name, false);
+}
+function startSession(id, display, guest) {
+  store.user = id; store.guest = !!guest; store.display = display;
+  if (!guest) localStorage.setItem('lastUser', display);
+  PARTITION = guest ? 'guest-' + Math.random().toString(36).slice(2, 12) : 'persist:acct-' + id;
+  $('au-pass').value = ''; $('au-pass2').value = '';
+  $('auth').classList.remove('show');
+  $('avatar').textContent = display[0].toUpperCase();
+  $('acctname').textContent = guest ? 'Guest (nothing is saved)' : 'Signed in as ' + display;
+  return loadUser();
+}
+async function logout() {
+  await beforeLogout();
+  if (store.guest) Object.keys(mem).forEach(k => delete mem[k]);
+  store.user = null; store.guest = false; PARTITION = '';
+  $('acctmenu').classList.remove('show');
+  setAuthMode(Object.keys(accounts.all()).length ? 'signin' : 'create');
+  $('auth').classList.add('show');
+}
+async function deleteAccount() {
+  if (store.guest) return;
+  const pw = await askText('Enter your password to permanently delete this account and its saved data:', true);
+  if (pw === null) return;
+  const id = store.user, a = accounts.all()[id];
+  if (!a || (await hashPw(pw, a.salt)) !== a.hash) return alert('Wrong password.');
+  if (!confirm('Delete "' + a.name + '" permanently? This cannot be undone.')) return;
+  const part = PARTITION;
+  KEYS.forEach(k => localStorage.removeItem('u:' + id + ':' + k));
+  const all = accounts.all(); delete all[id]; accounts.save(all);
+  await logout();
+  clearPartition(part);
+}
+function exportProfile() {
+  const data = {};
+  KEYS.forEach(k => { const v = store.get(k, undefined); if (v !== undefined) data[k] = v; });
+  const blob = new Blob([JSON.stringify({ app: 'MiniBrowser', version: 1, user: store.display, data }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'minibrowser-profile-' + store.display + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function importProfile(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const j = JSON.parse(r.result);
+      if (j.app !== 'MiniBrowser' || typeof j.data !== 'object') throw 0;
+      if (!confirm('Replace this profile\'s bookmarks, history and settings with the imported file?')) return;
+      KEYS.forEach(k => { if (k in j.data) store.set(k, j.data[k]); });
+      loadUser();
+    } catch { alert('That is not a valid MiniBrowser profile file.'); }
+  };
+  r.readAsText(file);
+}
+
+/* ---------- Small modal that asks for one line of text (window.prompt is unavailable in Electron) ---------- */
+function askText(title, secret) {
+  return new Promise(res => {
+    const i = $('askinput');
+    $('asktitle').textContent = title; i.type = secret ? 'password' : 'text'; i.value = '';
+    $('askdlg').classList.add('show'); i.focus();
+    const done = v => { $('askdlg').classList.remove('show'); $('askok').onclick = $('askcancel').onclick = i.onkeydown = null; res(v); };
+    $('askok').onclick = () => done(i.value);
+    $('askcancel').onclick = () => done(null);
+    i.onkeydown = e => { if (e.key === 'Enter') done(i.value); if (e.key === 'Escape') done(null); };
+  });
+}
+
+/* ---------- Sign-in screen ---------- */
+let authMode = 'signin';
+function setAuthMode(m) {
+  authMode = m;
+  const names = Object.values(accounts.all()).map(a => a.name);
+  $('authtitle').textContent = m === 'signin' ? 'Sign in' : 'Create account';
+  $('authsub').textContent = m === 'signin' ? 'to MiniBrowser' : 'Your data is saved on this device';
+  $('au-pass2').style.display = m === 'create' ? 'block' : 'none';
+  $('au-pass').autocomplete = m === 'create' ? 'new-password' : 'current-password';
+  $('au-go').textContent = m === 'signin' ? 'Sign in' : 'Create account';
+  $('au-switch').textContent = m === 'signin' ? 'Create account' : 'I have an account';
+  $('au-switch').style.display = m === 'create' && !names.length ? 'none' : '';
+  $('authmsg').textContent = '';
+  $('chips').innerHTML = '';
+  if (m === 'signin') names.forEach(n => {
+    const c = document.createElement('div'); c.className = 'chip';
+    c.innerHTML = '<span class="av"></span><span></span>';
+    c.firstChild.textContent = n[0].toUpperCase(); c.lastChild.textContent = n;
+    c.onclick = () => { $('au-name').value = n; $('au-pass').focus(); };
+    $('chips').appendChild(c);
+  });
+  $('au-name').value = m === 'signin' && names.length ? (localStorage.getItem('lastUser') || names[0]) : '';
+  $('au-pass').value = ''; $('au-pass2').value = '';
+  (m === 'signin' && $('au-name').value ? $('au-pass') : $('au-name')).focus();
+}
+$('au-switch').onclick = () => setAuthMode(authMode === 'signin' ? 'create' : 'signin');
+$('au-guest').onclick = () => startSession('guest', 'Guest', true);
+$('au-go').onclick = async () => {
+  $('authmsg').textContent = '';
+  try {
+    const n = $('au-name').value, p = $('au-pass').value;
+    if (authMode === 'create') {
+      if (p !== $('au-pass2').value) throw new Error('Passwords do not match');
+      await createAccount(n, p);
+    } else await signIn(n, p);
+  } catch (e) { $('authmsg').textContent = e.message; }
+};
+['au-name', 'au-pass', 'au-pass2'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('au-go').click(); }));
+$('acct').onclick = e => { e.stopPropagation(); $('menu').classList.remove('show'); $('acctmenu').classList.toggle('show'); };
+$('acctmenu').onclick = e => {
+  const b = e.target.closest('[data-b]'); if (!b) return;
+  $('acctmenu').classList.remove('show');
+  ({ export: exportProfile, import: () => $('impfile').click(), delete: deleteAccount, logout })[b.dataset.b]();
+};
+$('impfile').onchange = e => { if (e.target.files[0]) importProfile(e.target.files[0]); e.target.value = ''; };
+const signedIn = () => !!store.user;
+function initAuth() {
+  document.body.classList.toggle('dark', matchMedia('(prefers-color-scheme: dark)').matches);
+  setAuthMode(Object.keys(accounts.all()).length ? 'signin' : 'create');
+  $('auth').classList.add('show');
+}
+
+let bookmarks = [], history = [], dls = [];
+let tabs = [], active = null, closed = [], panelMode = null, dlSeq = 0;
+const aborters = {};
+
+const NEWTAB_HTML = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
+  'body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#fff;color:#202124}' +
+  '@media(prefers-color-scheme:dark){body{background:#202124;color:#e8eaed}input{background:#303134;color:#e8eaed;border-color:#5f6368}}' +
+  'h1{font-weight:400;font-size:52px;letter-spacing:-1px;margin:0 0 24px}' +
+  'input{width:min(560px,80vw);height:44px;border-radius:24px;border:1px solid #dfe1e5;padding:0 20px;font-size:16px;outline:none}' +
+  'input:focus{box-shadow:0 1px 6px rgba(32,33,36,.28)}</style></head><body><h1>MiniBrowser</h1>' +
+  '<form onsubmit="event.preventDefault();parent.postMessage({mbSearch:q.value},\'*\')"><input id="q" placeholder="Search Wikipedia or type a URL" autocomplete="off" autofocus></form></body></html>';
+
+/* ---------- Theme ---------- */
+function setTheme(t) {
+  document.body.classList.toggle('dark', t === 'dark');
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'dark' ? '#202124' : '#dee1e6';
+  store.set('theme', t);
+}
+
+const toggleTheme = () => setTheme(document.body.classList.contains('dark') ? 'light' : 'dark');
+
+/* ---------- Address handling ---------- */
+function toURL(s) {
+  s = s.trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(s) || /^localhost(:\d+)?(\/.*)?$/.test(s)) return 'https://' + s;
+  return 'https://en.wikipedia.org/w/index.php?search=' + encodeURIComponent(s);
+}
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+function focusOmnibox() { $('url').focus(); $('url').select(); }
+
+/* ---------- Tabs ---------- */
+function newTab(url = '') {
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads');
+  $('views').insertBefore(iframe, $('hint'));
+  const el = document.createElement('div');
+  el.className = 'tab';
+  el.innerHTML = '<img class="fav" alt=""><div class="spin"></div><span class="title">New Tab</span><span class="close">✕</span>';
+  $('tabs').appendChild(el);
+  const t = { iframe, el, url: '', title: 'New Tab', stack: [], idx: -1 };
+  tabs.push(t);
+  el.onclick = e => e.target.classList.contains('close') ? closeTab(t) : select(t);
+  el.onauxclick = e => { if (e.button === 1) closeTab(t); };
+  iframe.addEventListener('load', () => el.classList.remove('loading'));
+  select(t);
+  go(t, url);
+  if (!url) focusOmnibox();
+  return t;
+}
+function go(t, url, push = true) {
+  if (push) { t.stack = t.stack.slice(0, t.idx + 1); t.stack.push(url); t.idx++; }
+  t.url = url;
+  t.title = url ? host(url) : 'New Tab';
+  t.el.querySelector('.title').textContent = t.title;
+  const fav = t.el.querySelector('.fav');
+  if (url) { fav.style.visibility = 'visible'; fav.src = 'https://www.google.com/s2/favicons?sz=32&domain=' + host(url); fav.onerror = () => fav.style.visibility = 'hidden'; }
+  else { fav.style.visibility = 'hidden'; }
+  if (url) {
+    t.el.classList.add('loading');
+    t.iframe.removeAttribute('srcdoc');
+    t.iframe.src = url;
+    addHistory(url, t.title);
+  } else {
+    t.iframe.removeAttribute('src');
+    t.iframe.srcdoc = NEWTAB_HTML;
+  }
+  if (active === t) { $('url').value = url; updateUI(); $('hint').style.display = url ? 'block' : 'none'; }
+}
+function select(t) {
+  active = t;
+  tabs.forEach(x => { x.iframe.classList.toggle('active', x === t); x.el.classList.toggle('active', x === t); });
+  $('url').value = t.url; updateUI();
+  $('hint').style.display = t.url ? 'block' : 'none';
+}
+function closeTab(t) {
+  if (t.url) closed.push(t.url);
+  const i = tabs.indexOf(t);
+  t.iframe.remove(); t.el.remove();
+  tabs = tabs.filter(x => x !== t);
+  if (!tabs.length) newTab(); else if (active === t) select(tabs[Math.min(i, tabs.length - 1)]);
+}
+const cycleTab = d => select(tabs[(tabs.indexOf(active) + d + tabs.length) % tabs.length]);
+function updateUI() {
+  $('back').disabled = active.idx <= 0;
+  $('fwd').disabled = active.idx >= active.stack.length - 1;
+  updateStar();
+}
+window.addEventListener('message', e => {
+  if (!e.data || typeof e.data.mbSearch !== 'string') return;
+  const t = tabs.find(x => x.iframe.contentWindow === e.source);
+  const u = toURL(e.data.mbSearch);
+  if (t && u) go(t, u);
+  document.activeElement.blur(); window.focus();
+});
+
+/* ---------- History ---------- */
+function addHistory(url, title) {
+  const last = history[history.length - 1];
+  if (last && last.url === url) return;
+  history.push({ url, title, time: Date.now() });
+  if (history.length > 5000) history = history.slice(-5000);
+  store.set('history', history);
+  if (panelMode === 'history') renderPanel();
+}
+
+/* ---------- Bookmarks ---------- */
+const isBm = u => bookmarks.some(b => b.url === u);
+function updateStar() { const on = active && active.url && isBm(active.url); $('star').textContent = on ? '★' : '☆'; $('star').classList.toggle('on', !!on); }
+function toggleBookmark() {
+  if (!active.url) return;
+  if (isBm(active.url)) bookmarks = bookmarks.filter(b => b.url !== active.url);
+  else bookmarks.push({ url: active.url, title: active.title });
+  store.set('bookmarks', bookmarks); updateStar(); renderBar(); if (panelMode === 'bookmarks') renderPanel();
+}
+function renderBar() {
+  const bar = $('bmbar'); bar.innerHTML = '';
+  if (!bookmarks.length) { bar.innerHTML = '<span class="empty">Press Ctrl+D to bookmark a page</span>'; return; }
+  bookmarks.forEach(b => { const el = document.createElement('div'); el.className = 'bm'; el.textContent = b.title; el.title = b.url; el.onclick = () => go(active, b.url); bar.appendChild(el); });
+}
+function toggleBar() { $('bmbar').classList.toggle('hidden'); store.set('barHidden', $('bmbar').classList.contains('hidden')); }
+
+
+/* ---------- Downloads (fetch-based; needs a server that allows cross-origin requests) ---------- */
+const fmt = n => { if (!n || n < 0) return '?'; const u = ['B','KB','MB','GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + ' ' + u[i]; };
+const saveDls = () => store.set('downloads', dls.slice(0, 200).map(d => ({ ...d, blobUrl: undefined })));
+async function startDownload(url) {
+  if (!url) return;
+  const name = decodeURIComponent((url.split('?')[0].split('/').pop()) || 'download');
+  const d = { id: 'n' + (++dlSeq), name, url, received: 0, total: 0, state: 'progressing' };
+  dls.unshift(d);
+  const ac = new AbortController(); aborters[d.id] = ac;
+  openPanel('downloads', true); refreshDl();
+  try {
+    const res = await fetch(url, { signal: ac.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    d.total = +res.headers.get('content-length') || 0;
+    const reader = res.body.getReader(), chunks = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value); d.received += value.length; refreshDl();
+    }
+    const blob = new Blob(chunks);
+    d.blobUrl = URL.createObjectURL(blob);
+    d.total = d.total || d.received; d.state = 'completed';
+    const a = document.createElement('a'); a.href = d.blobUrl; a.download = d.name; document.body.appendChild(a); a.click(); a.remove();
+  } catch (err) {
+    d.state = ac.signal.aborted ? 'cancelled' : 'failed'; d.error = err.message;
+  }
+  delete aborters[d.id]; saveDls(); refreshDl();
+}
+function refreshDl() {
+  const run = dls.filter(d => d.state === 'progressing' && d.total > 0), bar = $('dlbar');
+  if (!run.length) bar.style.display = 'none';
+  else { bar.style.display = 'block'; bar.firstChild.style.width = Math.min(100, run.reduce((s, d) => s + d.received, 0) / run.reduce((s, d) => s + d.total, 0) * 100) + '%'; }
+  if (panelMode === 'downloads') renderPanel();
+}
+function renderDownloads(list, q) {
+  const items = dls.filter(d => d.name.toLowerCase().includes(q));
+  if (!items.length) { list.innerHTML = '<div class="day">No downloads. Use ⋮ → Download a file from URL…</div>'; return; }
+  items.forEach(d => {
+    const el = document.createElement('div'); el.className = 'dl';
+    const pct = d.total > 0 ? Math.min(100, d.received / d.total * 100) : (d.state === 'completed' ? 100 : 0);
+    let status, acts;
+    if (d.state === 'progressing') { status = fmt(d.received) + ' of ' + fmt(d.total) + (d.total ? ' (' + pct.toFixed(0) + '%)' : ''); acts = '<a data-k="cancel">Cancel</a>'; }
+    else if (d.state === 'completed') { status = fmt(d.total) + ' — Completed'; acts = (d.blobUrl ? '<a data-k="save">Save again</a>' : '') + '<a data-k="remove">Remove</a>'; }
+    else { status = d.state === 'cancelled' ? 'Cancelled' : 'Failed' + (d.error ? ' (' + d.error + ' — the site may block cross-origin downloads)' : ''); acts = '<a data-k="remove">Remove</a>'; }
+    el.innerHTML = '<div class="name"></div><div class="status"></div><div class="bar"><i></i></div><div class="acts">' + acts + '</div>';
+    el.querySelector('.name').textContent = d.name; el.querySelector('.status').textContent = status; el.querySelector('.bar i').style.width = pct + '%';
+    el.querySelectorAll('.acts a').forEach(a => a.onclick = () => {
+      const k = a.dataset.k;
+      if (k === 'cancel') aborters[d.id] && aborters[d.id].abort();
+      if (k === 'remove') { dls = dls.filter(x => x !== d); saveDls(); renderPanel(); }
+      if (k === 'save') { const l = document.createElement('a'); l.href = d.blobUrl; l.download = d.name; l.click(); }
+    });
+    list.appendChild(el);
+  });
+}
+
+/* ---------- Side panel ---------- */
+function openPanel(mode, force) {
+  if (panelMode === mode && !force) return closePanel();
+  panelMode = mode; $('panel').classList.add('show');
+  $('ptitle').textContent = mode[0].toUpperCase() + mode.slice(1); $('psearch').value = ''; renderPanel();
+}
+function closePanel() { panelMode = null; $('panel').classList.remove('show'); }
+function renderPanel() {
+  const q = $('psearch').value.toLowerCase(), list = $('list'); list.innerHTML = '';
+  if (panelMode === 'downloads') return renderDownloads(list, q);
+  const src = panelMode === 'history' ? [...history].reverse() : bookmarks; let lastDay = '';
+  src.filter(i => (i.title + ' ' + i.url).toLowerCase().includes(q)).slice(0, 500).forEach(i => {
+    if (panelMode === 'history') { const day = new Date(i.time).toDateString(); if (day !== lastDay) { lastDay = day; const h = document.createElement('div'); h.className = 'day'; h.textContent = day; list.appendChild(h); } }
+    const el = document.createElement('div'); el.className = 'item';
+    el.innerHTML = '<div class="txt"><div class="t"></div><div class="u"></div></div><span class="x" title="Remove">✕</span>';
+    el.querySelector('.t').textContent = i.title; el.querySelector('.u').textContent = i.url;
+    el.querySelector('.txt').onclick = () => go(active, i.url);
+    el.querySelector('.x').onclick = () => {
+      if (panelMode === 'history') { history = history.filter(h => h !== i); store.set('history', history); }
+      else { bookmarks = bookmarks.filter(b => b !== i); store.set('bookmarks', bookmarks); renderBar(); updateStar(); }
+      renderPanel();
+    };
+    list.appendChild(el);
+  });
+}
+$('psearch').oninput = renderPanel; $('pclose').onclick = closePanel;
+$('pclear').onclick = () => {
+  if (!confirm('Clear all ' + panelMode + '?')) return;
+  if (panelMode === 'history') { history = []; store.set('history', []); }
+  else if (panelMode === 'bookmarks') { bookmarks = []; store.set('bookmarks', []); renderBar(); updateStar(); }
+  else { dls = dls.filter(d => d.state === 'progressing'); saveDls(); }
+  renderPanel();
+};
+
+/* ---------- Toolbar & menu ---------- */
+const actions = {
+  newtab: () => newTab(), history: () => openPanel('history'), downloads: () => openPanel('downloads'), bookmarks: () => openPanel('bookmarks'),
+  download: () => startDownload((prompt('File URL to download:') || '').trim()), bar: toggleBar, theme: toggleTheme, install: installApp,
+  find: () => { $('findbar').classList.add('show'); $('findinput').focus(); }
+};
+$('kebab').onclick = e => { e.stopPropagation(); $('menu').classList.toggle('show'); };
+$('menu').onclick = e => { const a = e.target.closest('[data-a]'); if (a) { actions[a.dataset.a](); $('menu').classList.remove('show'); } };
+document.addEventListener('click', () => { $('menu').classList.remove('show'); $('acctmenu').classList.remove('show'); });
+$('findinput').addEventListener('keydown', e => { if (e.key === 'Enter') window.find($('findinput').value); if (e.key === 'Escape') $('findbar').classList.remove('show'); });
+$('findclose').onclick = () => $('findbar').classList.remove('show');
+$('newtab').onclick = () => newTab();
+$('back').onclick = () => { if (active.idx > 0) { active.idx--; go(active, active.stack[active.idx], false); } };
+$('fwd').onclick = () => { if (active.idx < active.stack.length - 1) { active.idx++; go(active, active.stack[active.idx], false); } };
+$('reload').onclick = () => { if (active.url) { active.el.classList.add('loading'); active.iframe.src = active.url; } };
+$('star').onclick = toggleBookmark;
+$('dlbtn').onclick = () => openPanel('downloads');
+$('ext').onclick = $('hintopen').onclick = () => { if (active.url) window.open(active.url, '_blank', 'noopener'); };
+$('hintclose').onclick = () => $('hint').style.display = 'none';
+$('url').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { const u = toURL($('url').value); if (u) go(active, u); $('url').blur(); }
+  if (e.key === 'Escape') { $('url').value = active.url; $('url').blur(); }
+});
+$('url').addEventListener('focus', () => $('url').select());
+
+/* ---------- Keyboard shortcuts ----------
+   Chrome itself reserves Ctrl+T/W/N/Tab for the real browser, so a web page cannot use them.
+   Everything else uses Chrome's defaults; Alt+T / Alt+W / Alt+[ ] stand in for the reserved ones. */
+document.addEventListener('keydown', e => {
+  if (!signedIn() || $('auth').classList.contains('show')) return;
+  const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey; let h = true;
+  if (e.altKey && !ctrl) {
+    if (k === 'arrowleft') $('back').click();
+    else if (k === 'arrowright') $('fwd').click();
+    else if (k === 't') e.shiftKey ? (closed.length && newTab(closed.pop())) : newTab();
+    else if (k === 'w') closeTab(active);
+    else if (k === '[') cycleTab(-1);
+    else if (k === ']') cycleTab(1);
+    else if (/^[1-9]$/.test(k)) { const i = k === '9' ? tabs.length - 1 : +k - 1; if (tabs[i]) select(tabs[i]); }
+    else h = false;
+  } else if (k === 'f5') $('reload').click();
+  else if (k === 'f6') focusOmnibox();
+  else if (ctrl && k === 'l') focusOmnibox();
+  else if (ctrl && k === 'r') $('reload').click();
+  else if (ctrl && k === 'd') toggleBookmark();
+  else if (ctrl && k === 'h') openPanel('history');
+  else if (ctrl && k === 'j') openPanel('downloads');
+  else if (ctrl && e.shiftKey && k === 'b') toggleBar();
+  else if (ctrl && k === 'tab') cycleTab(e.shiftKey ? -1 : 1);
+  else if (ctrl && e.shiftKey && k === 't') { if (closed.length) newTab(closed.pop()); }
+  else h = false;
+  if (h) e.preventDefault();
+});
+
+/* ---------- Start on the address bar ---------- */
+function loadUser() {
+  bookmarks = store.get('bookmarks', []);
+  history = store.get('history', []);
+  dls = store.get('downloads', []).map((d, i) => ({ ...d, id: 'old' + i, state: d.state === 'progressing' ? 'failed' : d.state }));
+  setTheme(store.get('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  $('bmbar').classList.toggle('hidden', store.get('barHidden', false));
+  closePanel();
+  tabs.forEach(t => { t.iframe.remove(); t.el.remove(); });
+  tabs = []; active = null; closed = [];
+  renderBar(); refreshDl(); newTab();
+}
+function beforeLogout() { Object.values(aborters).forEach(a => a.abort()); }
+function clearPartition() {}
+
+window.addEventListener('focus', () => { if (active && !active.url && !$('auth').classList.contains('show')) focusOmnibox(); });
+/* ---------- Install as a ChromeOS / desktop app (PWA) ---------- */
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; $('installItem').style.display = 'flex'; });
+window.addEventListener('appinstalled', () => { deferredInstall = null; $('installItem').style.display = 'none'; });
+async function installApp() {
+  if (!deferredInstall) return;
+  deferredInstall.prompt(); await deferredInstall.userChoice;
+  deferredInstall = null; $('installItem').style.display = 'none';
+}
+// Offline support only works over http(s)/localhost, not file://
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+initAuth();
+</script>
+</body>
+</html>
